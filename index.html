@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Générateur de réservations</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+</head>
+<body style="margin:0">
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState } = React;
+    const STEPS = ["Voyage", "Services", "Résultat"];
+    const defaultForm = {
+      ville_depart: "Paris", ville_arrivee: "", date_aller: "", date_retour: "",
+      budget_hotel: "", budget_voiture: "", train: true, hotel: true, voiture: true, notes: "",
+    };
+
+    function Toggle({ checked, onChange, label }) {
+      return (
+        <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", userSelect: "none" }}>
+          <div onClick={() => onChange(!checked)} style={{ width: 40, height: 22, borderRadius: 11, background: checked ? "#1a1a1a" : "#e5e5e5", position: "relative", transition: "background 0.2s", flexShrink: 0 }}>
+            <div style={{ position: "absolute", top: 3, left: checked ? 21 : 3, width: 16, height: 16, borderRadius: "50%", background: "#fff", transition: "left 0.2s", boxShadow: "0 1px 3px rgba(0,0,0,0.2)" }} />
+          </div>
+          <span style={{ fontSize: 14, color: "#374151", fontWeight: 500 }}>{label}</span>
+        </label>
+      );
+    }
+
+    function Input({ label, value, onChange, type = "text", placeholder }) {
+      return (
+        <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+          <label style={{ fontSize: 12, fontWeight: 600, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.05em" }}>{label}</label>
+          <input type={type} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder}
+            style={{ border: "1px solid #e5e5e5", borderRadius: 7, padding: "9px 12px", fontSize: 14, color: "#1a1a1a", background: "#fafafa", outline: "none" }}
+            onFocus={e => e.target.style.border = "1px solid #1a1a1a"}
+            onBlur={e => e.target.style.border = "1px solid #e5e5e5"} />
+        </div>
+      );
+    }
+
+    function generateLinks(form) {
+      const { ville_depart, ville_arrivee, date_aller, date_retour, budget_hotel } = form;
+      const enc = s => encodeURIComponent(s);
+      return {
+        train_aller: `https://www.sncf-connect.com/app/home/search?userInput=${enc(ville_depart)}+${enc(ville_arrivee)}&outwardDate=${date_aller}&passengers=1&travelClass=2`,
+        train_retour: `https://www.sncf-connect.com/app/home/search?userInput=${enc(ville_arrivee)}+${enc(ville_depart)}&outwardDate=${date_retour}&passengers=1&travelClass=2`,
+        airbnb: `https://www.airbnb.fr/s/${enc(ville_arrivee)}--France/homes?checkin=${date_aller}&checkout=${date_retour}${budget_hotel ? `&price_max=${budget_hotel}` : ""}`,
+        getaround: `https://fr.getaround.com/cars/france/${enc((ville_arrivee||"").toLowerCase())}?start=${date_aller}T09:00&end=${date_retour}T09:00`,
+      };
+    }
+
+    function generateNotion(form) {
+      const { ville_depart, ville_arrivee, date_aller, date_retour, budget_hotel, budget_voiture, train, hotel, voiture, notes } = form;
+      const links = generateLinks(form);
+      const fmt = d => d ? new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) : "—";
+      let out = `## 🗓️ Réservations — ${ville_arrivee} (${fmt(date_aller)} → ${fmt(date_retour)})\n\nMerci de bien vouloir effectuer les réservations suivantes.\n\n---\n`;
+      if (train) {
+        out += `\n### 🚄 1. Train aller-retour ${ville_depart} ↔ ${ville_arrivee}\n`;
+        out += `- **Site :** SNCF Connect\n- **Aller :** ${ville_depart} → ${ville_arrivee}, **${fmt(date_aller)}**\n`;
+        out += `- **Retour :** ${ville_arrivee} → ${ville_depart}, **${fmt(date_retour)}**\n`;
+        out += `- **Classe :** 2nde — tarif "Prems"\n- 🔗 [Aller](${links.train_aller})\n- 🔗 [Retour](${links.train_retour})\n`;
+      }
+      if (hotel) {
+        out += `\n### 🏠 ${train ? "2" : "1"}. Logement Airbnb à ${ville_arrivee}\n`;
+        out += `- **Site :** Airbnb\n- **Dates :** ${fmt(date_aller)} → ${fmt(date_retour)}\n`;
+        if (budget_hotel) out += `- **Budget max :** ${budget_hotel} €/nuit\n`;
+        out += `- **Préférence :** logement entier, proche centre-ville\n- 🔗 [Airbnb](${links.airbnb})\n`;
+      }
+      if (voiture) {
+        const num = (train?1:0)+(hotel?1:0)+1;
+        out += `\n### 🚗 ${num}. Location voiture Getaround\n`;
+        out += `- **Site :** Getaround\n- **Lieu :** ${ville_arrivee} (proche gare)\n`;
+        out += `- **Dates :** ${fmt(date_aller)} → ${fmt(date_retour)}\n`;
+        if (budget_voiture) out += `- **Budget max :** ${budget_voiture} €/jour\n`;
+        out += `- 🔗 [Getaround](${links.getaround})\n`;
+      }
+      out += `\n---\n\n### ✅ À faire une fois les réservations effectuées\n`;
+      if (train) { out += `- [ ] Transmettre les confirmations de billet\n  - 📎 Utiliser le bloc /file ou glisser-déposer dans Notion\n`; }
+      if (hotel) { out += `- [ ] Transmettre l'adresse du logement\n  - 📍 Utiliser le bloc /maps ou la propriété Adresse dans Notion\n`; }
+      if (voiture) out += `- [ ] Transmettre les infos de récupération de la voiture\n`;
+      if (notes) out += `\n> 💬 ${notes}\n`;
+      out += `\n> ⚠️ Si un créneau ou une option dépasse le budget, me contacter avant de valider.`;
+      return out;
+    }
+
+    function generateTemplate(form) {
+      const { ville_depart, ville_arrivee, date_aller, date_retour, budget_hotel, budget_voiture, train, hotel, voiture, notes } = form;
+      const links = generateLinks(form);
+      const fmt = d => d ? new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "[date]";
+      const dest = ville_arrivee || "[Destination]";
+      const dep = ville_depart || "Paris";
+      let out = `# ✈️ ${dest} — ${fmt(date_aller)} → ${fmt(date_retour)}\n\n`;
+      out += `> 📋 **Statut global :** 🔴 À traiter\n> 👤 **Assigné à :** Assistante administrative\n\n---\n\n`;
+      out += `## 🧳 Informations du voyage\n\n| Champ | Détail |\n|---|---|\n`;
+      out += `| Départ | ${dep} |\n| Destination | ${dest} |\n| Date aller | ${fmt(date_aller)} |\n| Date retour | ${fmt(date_retour)} |\n`;
+      if (notes) out += `| Notes | ${notes} |\n`;
+      out += `\n---\n\n`;
+      if (train) {
+        out += `## 🚄 1. Train aller-retour\n\n**Statut :** ☐ À faire  ☐ En cours  ☐ Confirmé\n\n`;
+        out += `| Champ | Détail |\n|---|---|\n| Site | SNCF Connect |\n`;
+        out += `| Aller | ${dep} → ${dest}, ${fmt(date_aller)} |\n| Retour | ${dest} → ${dep}, ${fmt(date_retour)} |\n`;
+        out += `| 🔗 Lien aller | ${links.train_aller} |\n| 🔗 Lien retour | ${links.train_retour} |\n\n`;
+        out += `**Confirmation de billet**\n\n📎 *(Glisser-déposer le fichier ici, ou taper \`/file\` dans Notion)*\n\n---\n\n`;
+      }
+      if (hotel) {
+        out += `## 🏠 ${train?2:1}. Logement Airbnb\n\n**Statut :** ☐ À faire  ☐ En cours  ☐ Confirmé\n\n`;
+        out += `| Champ | Détail |\n|---|---|\n| Site | Airbnb |\n| Dates | ${fmt(date_aller)} → ${fmt(date_retour)} |\n`;
+        if (budget_hotel) out += `| Budget max/nuit | ${budget_hotel} € |\n`;
+        out += `| 🔗 Lien | ${links.airbnb} |\n\n`;
+        out += `**Adresse du logement**\n\n📍 *(Taper \`/maps\` dans Notion)*\n\n> Adresse : ___________________________\n\n---\n\n`;
+      }
+      if (voiture) {
+        const num = (train?1:0)+(hotel?1:0)+1;
+        out += `## 🚗 ${num}. Location voiture\n\n**Statut :** ☐ À faire  ☐ En cours  ☐ Confirmé\n\n`;
+        out += `| Champ | Détail |\n|---|---|\n| Site | Getaround |\n| Lieu | ${dest} — proche gare |\n`;
+        out += `| Dates | ${fmt(date_aller)} → ${fmt(date_retour)} |\n`;
+        if (budget_voiture) out += `| Budget max/jour | ${budget_voiture} € |\n`;
+        out += `| 🔗 Lien | ${links.getaround} |\n\n---\n\n`;
+      }
+      out += `## ✅ Checklist\n\n`;
+      if (train) out += `- [ ] Billet aller réservé\n- [ ] 📎 Confirmation importée\n- [ ] Billet retour réservé\n`;
+      if (hotel) out += `- [ ] Logement réservé\n- [ ] 📍 Adresse renseignée\n`;
+      if (voiture) out += `- [ ] Voiture réservée\n- [ ] Infos récupération transmises\n`;
+      out += `- [ ] Brief transmis au voyageur\n\n> ⚠️ Si une option dépasse le budget, contacter avant de valider.\n`;
+      return out;
+    }
+
+    function LinkRow({ label, url, id, copiedLink, onCopy }) {
+      return (
+        <div style={{ display: "flex", alignItems: "center", gap: 8, background: "#f9fafb", borderRadius: 8, padding: "8px 12px", border: "1px solid #f0f0f0" }}>
+          <span style={{ fontSize: 13, color: "#374151", flex: 1, fontWeight: 500 }}>{label}</span>
+          <a href={url} target="_blank" rel="noreferrer" style={{ fontSize: 12, color: "#3b82f6", fontWeight: 600, textDecoration: "none" }}>Ouvrir ↗</a>
+          <button onClick={() => onCopy(id, url)}
+            style={{ background: copiedLink === id ? "#1a1a1a" : "#e5e5e5", color: copiedLink === id ? "#fff" : "#6b7280", border: "none", borderRadius: 5, padding: "3px 8px", fontSize: 11, cursor: "pointer", fontWeight: 600 }}>
+            {copiedLink === id ? "✓" : "Copier"}
+          </button>
+        </div>
+      );
+    }
+
+    function App() {
+      const [step, setStep] = useState(0);
+      const [form, setForm] = useState(defaultForm);
+      const [copied, setCopied] = useState(false);
+      const [copiedLink, setCopiedLink] = useState(null);
+      const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+      const notion = generateNotion(form);
+      const links = generateLinks(form);
+
+      const copyNotion = () => { navigator.clipboard.writeText(notion); setCopied(true); setTimeout(() => setCopied(false), 2000); };
+      const copyLink = (key, url) => { navigator.clipboard.writeText(url); setCopiedLink(key); setTimeout(() => setCopiedLink(null), 1500); };
+      const reset = () => { setForm(defaultForm); setStep(0); };
+      const downloadTemplate = () => {
+        const content = generateTemplate(form);
+        const encoded = "data:text/markdown;charset=utf-8," + encodeURIComponent(content);
+        const a = document.createElement("a");
+        a.href = encoded;
+        a.download = `reservation-${(form.ville_arrivee||"voyage").toLowerCase()}-${form.date_aller||"date"}.md`;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      };
+      const canNext = step === 0 ? form.ville_arrivee && form.date_aller && form.date_retour : step === 1 ? form.train || form.hotel || form.voiture : true;
+
+      return (
+        <div style={{ fontFamily: "'Segoe UI', system-ui, sans-serif", background: "#f7f7f5", minHeight: "100vh", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "40px 16px" }}>
+          <div style={{ width: "100%", maxWidth: 540 }}>
+            <div style={{ marginBottom: 28, textAlign: "center" }}>
+              <div style={{ fontSize: 32, marginBottom: 6 }}>✈️</div>
+              <h1 style={{ fontSize: 22, fontWeight: 700, color: "#1a1a1a", margin: 0 }}>Générateur de réservations</h1>
+              <p style={{ color: "#9ca3af", fontSize: 13, marginTop: 4 }}>Créez votre brief de voyage en 3 étapes</p>
+            </div>
+
+            {/* Stepper */}
+            <div style={{ display: "flex", alignItems: "center", marginBottom: 28 }}>
+              {STEPS.map((s, i) => (
+                <div key={s} style={{ display: "flex", alignItems: "center", flex: i < STEPS.length - 1 ? 1 : "initial" }}>
+                  <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+                    <div style={{ width: 28, height: 28, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 700, background: i <= step ? "#1a1a1a" : "#e5e5e5", color: i <= step ? "#fff" : "#9ca3af" }}>
+                      {i < step ? "✓" : i + 1}
+                    </div>
+                    <span style={{ fontSize: 11, color: i === step ? "#1a1a1a" : "#9ca3af", fontWeight: i === step ? 600 : 400, whiteSpace: "nowrap" }}>{s}</span>
+                  </div>
+                  {i < STEPS.length - 1 && <div style={{ flex: 1, height: 2, background: i < step ? "#1a1a1a" : "#e5e5e5", margin: "0 6px", marginBottom: 18 }} />}
+                </div>
+              ))}
+            </div>
+
+            <div style={{ background: "#fff", borderRadius: 14, border: "1px solid #e5e5e5", padding: 24, boxShadow: "0 2px 12px rgba(0,0,0,0.06)" }}>
+              {step === 0 && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                  <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "#1a1a1a" }}>Détails du voyage</h2>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                    <Input label="Ville de départ" value={form.ville_depart} onChange={v => set("ville_depart", v)} placeholder="Paris" />
+                    <Input label="Destination *" value={form.ville_arrivee} onChange={v => set("ville_arrivee", v)} placeholder="ex: Toulon" />
+                    <Input label="Date aller *" value={form.date_aller} onChange={v => set("date_aller", v)} type="date" />
+                    <Input label="Date retour *" value={form.date_retour} onChange={v => set("date_retour", v)} type="date" />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: 12, fontWeight: 600, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: 5 }}>Notes générales</label>
+                    <textarea value={form.notes} onChange={e => set("notes", e.target.value)} placeholder="ex: départ matin souhaité, logement proche gare..."
+                      style={{ width: "100%", border: "1px solid #e5e5e5", borderRadius: 7, padding: "9px 12px", fontSize: 14, color: "#1a1a1a", background: "#fafafa", resize: "vertical", minHeight: 72, outline: "none", boxSizing: "border-box" }}
+                      onFocus={e => e.target.style.border = "1px solid #1a1a1a"} onBlur={e => e.target.style.border = "1px solid #e5e5e5"} />
+                  </div>
+                </div>
+              )}
+
+              {step === 1 && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+                  <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "#1a1a1a" }}>Services à réserver</h2>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                    <div style={{ border: "1px solid #e5e5e5", borderRadius: 10, padding: "14px 16px" }}>
+                      <Toggle checked={form.train} onChange={v => set("train", v)} label="🚄 Train aller-retour (SNCF Connect)" />
+                    </div>
+                    <div style={{ border: "1px solid #e5e5e5", borderRadius: 10, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 12 }}>
+                      <Toggle checked={form.hotel} onChange={v => set("hotel", v)} label="🏠 Logement (Airbnb)" />
+                      {form.hotel && <div style={{ paddingLeft: 50 }}><Input label="Budget max/nuit (€)" value={form.budget_hotel} onChange={v => set("budget_hotel", v)} type="number" placeholder="ex: 120" /></div>}
+                    </div>
+                    <div style={{ border: "1px solid #e5e5e5", borderRadius: 10, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 12 }}>
+                      <Toggle checked={form.voiture} onChange={v => set("voiture", v)} label="🚗 Location voiture (Getaround)" />
+                      {form.voiture && <div style={{ paddingLeft: 50 }}><Input label="Budget max/jour (€)" value={form.budget_voiture} onChange={v => set("budget_voiture", v)} type="number" placeholder="ex: 50" /></div>}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {step === 2 && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "#1a1a1a" }}>Votre brief est prêt 🎉</h2>
+                    <button onClick={reset} style={{ background: "none", border: "1px solid #e5e5e5", borderRadius: 6, padding: "4px 10px", fontSize: 12, cursor: "pointer", color: "#6b7280" }}>Nouveau voyage</button>
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                    <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "#9ca3af", textTransform: "uppercase", letterSpacing: "0.05em" }}>Liens rapides</p>
+                    {form.train && <><LinkRow label="🚄 Train Aller" url={links.train_aller} id="train_aller" copiedLink={copiedLink} onCopy={copyLink} /><LinkRow label="🚄 Train Retour" url={links.train_retour} id="train_retour" copiedLink={copiedLink} onCopy={copyLink} /></>}
+                    {form.hotel && <LinkRow label="🏠 Airbnb" url={links.airbnb} id="airbnb" copiedLink={copiedLink} onCopy={copyLink} />}
+                    {form.voiture && <LinkRow label="🚗 Getaround" url={links.getaround} id="getaround" copiedLink={copiedLink} onCopy={copyLink} />}
+                  </div>
+                  <div style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 10, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
+                    <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: "#15803d", textTransform: "uppercase", letterSpacing: "0.05em" }}>📥 Importer dans Notion</p>
+                    <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                      <button onClick={downloadTemplate} style={{ background: "#16a34a", color: "#fff", border: "none", borderRadius: 7, padding: "9px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>⬇️ Télécharger le template .md</button>
+                      <span style={{ fontSize: 12, color: "#15803d" }}>Puis : <strong>Settings → Import → Markdown & CSV</strong></span>
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                      <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "#9ca3af", textTransform: "uppercase", letterSpacing: "0.05em" }}>Ou copier-coller (Markdown)</p>
+                      <button onClick={copyNotion} style={{ background: copied ? "#1a1a1a" : "#f3f4f6", color: copied ? "#fff" : "#374151", border: "none", borderRadius: 6, padding: "5px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                        {copied ? "✓ Copié !" : "Copier"}
+                      </button>
+                    </div>
+                    <pre style={{ background: "#f9fafb", border: "1px solid #e5e5e5", borderRadius: 8, padding: 14, fontSize: 11.5, lineHeight: 1.7, color: "#374151", overflowX: "auto", whiteSpace: "pre-wrap", maxHeight: 280, overflowY: "auto", margin: 0 }}>{notion}</pre>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {step < 2 && (
+              <div style={{ display: "flex", justifyContent: "space-between", marginTop: 16 }}>
+                <button onClick={() => setStep(s => s - 1)} disabled={step === 0}
+                  style={{ background: "none", border: "1px solid #e5e5e5", borderRadius: 8, padding: "10px 20px", fontSize: 14, cursor: step === 0 ? "not-allowed" : "pointer", color: step === 0 ? "#d1d5db" : "#374151", fontWeight: 500 }}>
+                  ← Retour
+                </button>
+                <button onClick={() => setStep(s => s + 1)} disabled={!canNext}
+                  style={{ background: canNext ? "#1a1a1a" : "#e5e5e5", color: canNext ? "#fff" : "#9ca3af", border: "none", borderRadius: 8, padding: "10px 24px", fontSize: 14, fontWeight: 600, cursor: canNext ? "pointer" : "not-allowed" }}>
+                  {step === 1 ? "Générer →" : "Suivant →"}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+</body>
+</html>
